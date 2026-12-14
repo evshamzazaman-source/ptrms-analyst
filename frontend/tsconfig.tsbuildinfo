@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/Plot.tsx","./src/api.ts","./src/main.tsx","./src/plotly.d.ts","./src/steps/CorrectionsStep.tsx","./src/steps/GraphsStep.tsx","./src/steps/ProcessStep.tsx","./src/steps/StatsStep.tsx","./src/steps/UploadStep.tsx"],"version":"5.9.3"}
