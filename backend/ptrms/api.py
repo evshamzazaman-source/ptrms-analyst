@@ -337,22 +337,31 @@ def corrections(sid: str, req: CorrectionsRequest):
 
 
 @app.get("/api/sessions/{sid}/timeseries")
-def timeseries(sid: str, ions: str, max_points: int = 20000):
+def timeseries(sid: str, ions: str, day: str | None = None, max_points: int = 20000, gap_s: float = 60):
     s = _get(sid)
     if s.measurement is None:
         raise HTTPException(409, "Upload a measurement first")
     data = s.resampled if s.resampled is not None else s.measurement.data
+    if day:
+        data = data.loc[data.index.normalize() == pd.Timestamp(day)]
+        if data.empty:
+            raise HTTPException(422, f"No data on {day}")
     cols = [c for c in ions.split("|") if c in data.columns]
     if not cols:
         raise HTTPException(422, "No known ion columns requested")
     d = data[cols]
     if len(d) > max_points:
         d = d.iloc[:: math.ceil(len(d) / max_points)]
+    # insert an empty row inside each measurement pause so plotted lines break there
+    gaps = d.index.to_series().diff() > pd.Timedelta(seconds=gap_s)
+    if gaps.any():
+        breaks = pd.DataFrame(np.nan, index=d.index[gaps.to_numpy()] - pd.Timedelta(seconds=1), columns=d.columns)
+        d = pd.concat([d, breaks]).sort_index()
     labels = _labels(s, cols)
     phases = []
     if s.logsheet is not None:
-        lo, hi = data.index.min(), data.index.max()
-        lg = s.logsheet[(s.logsheet["end"] >= lo) & (s.logsheet["start"] <= hi)]
+        days = {str(x) for x in data.index.normalize().date}
+        lg = s.logsheet[s.logsheet["date"].astype(str).isin(days)]
         phases = _records(lg.astype({"date": str}))
     return {
         "time": [t.isoformat() for t in d.index],

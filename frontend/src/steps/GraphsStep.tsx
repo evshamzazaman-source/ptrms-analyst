@@ -61,6 +61,8 @@ export default function GraphsStep({ session, study }: StepProps) {
   const [barMode, setBarMode] = useState<"box" | "bar">("box");
   const [errorBar, setErrorBar] = useState<"sd" | "se">("sd");
   const [ts, setTs] = useState<Json>();
+  const days: string[] = study.measurement?.days ?? [];
+  const [day, setDay] = useState<string>(days[0] ?? "");
 
   useEffect(() => {
     if (!selected.length && ions.length) {
@@ -71,8 +73,8 @@ export default function GraphsStep({ session, study }: StepProps) {
 
   useEffect(() => {
     if (kind === "Time series" && selected.length)
-      api.get(`/sessions/${session}/timeseries?ions=${encodeURIComponent(selected.join("|"))}`).then(setTs).catch(() => setTs(undefined));
-  }, [kind, selected, session, study.version]);
+      api.get(`/sessions/${session}/timeseries?ions=${encodeURIComponent(selected.join("|"))}${day ? `&day=${day}` : ""}`).then(setTs).catch(() => setTs(undefined));
+  }, [kind, selected, session, study.version, day]);
 
   const yaxis = { title: yLabel, type: logY ? "log" : "linear" };
   const plot = useMemo(() => {
@@ -81,14 +83,14 @@ export default function GraphsStep({ session, study }: StepProps) {
       return {
         data: ts.series.map((s: Json) => ({ x: ts.time, y: s.values, name: s.label, type: "scattergl", mode: "lines", line: { width: 1.2 } })),
         layout: {
-          title: title || "Ion traces",
+          title: title || `Ion traces${day ? `, ${day}` : ""}${conds.length === 1 ? ` (${conds[0]})` : ""}`,
           yaxis,
           xaxis: { title: "Time" },
           shapes: ts.phases.map((p: Json, i: number) => ({
             type: "rect", xref: "x", yref: "paper", x0: p.start, x1: p.end, y0: 0, y1: 1, line: { width: 0 },
             fillcolor: palette[conds.indexOf(p.condition) % palette.length], opacity: i % 2 ? 0.06 : 0.12,
           })),
-          annotations: ts.phases.map((p: Json) => ({ x: p.start, y: 1, xref: "x", yref: "paper", text: p.phase, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 10 } })),
+          annotations: (day ? ts.phases : []).map((p: Json) => ({ x: p.start, y: 1, xref: "x", yref: "paper", text: p.phase, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 10 } })),
         },
       };
     }
@@ -138,7 +140,7 @@ export default function GraphsStep({ session, study }: StepProps) {
       return { data, layout: { title: title || "Composition by compound group", yaxis: { title: yLabel }, barmode: "stack", xaxis: { title: groupBy } } };
     }
     return null;
-  }, [kind, ts, table, selected, groupBy, barMode, errorBar, title, yLabel, logY, ions]);
+  }, [kind, ts, table, selected, groupBy, barMode, errorBar, title, yLabel, logY, ions, day]);
 
   const needsSamples = kind !== "Time series" && !table;
   return (
@@ -149,6 +151,15 @@ export default function GraphsStep({ session, study }: StepProps) {
           <select value={kind} onChange={(e) => setKind(e.target.value as Json)}>
             {KINDS.map((k) => <option key={k} disabled={k !== "Time series" && !study.processed?.samples}>{k}</option>)}
           </select>
+          {kind === "Time series" && days.length > 1 && (
+            <label>
+              Day
+              <select value={day} onChange={(e) => setDay(e.target.value)}>
+                {days.map((d) => <option key={d}>{d}</option>)}
+                <option value="">all days</option>
+              </select>
+            </label>
+          )}
           {kind !== "Time series" && (
             <label>
               Group by
